@@ -678,10 +678,10 @@ describe("HostResources pressure on Linux", () => {
   it.effect("reports a container's own IO stall, not the host's", () =>
     Effect.gen(function* () {
       setup();
-      expect((yield* readPressure).io).toBe("elevated");
+      expect((yield* (yield* HostResources.HostResources).readPressure).io).toBe("elevated");
     }).pipe(
       Effect.provide(
-        pressured({
+        linuxHost({
           "/proc/pressure/io": ["some avg10=60.05 avg60=49.07\nfull avg10=59.76 avg60=48.59\n"],
           "/sys/fs/cgroup/io.pressure": [
             "some avg10=14.00 avg60=13.00\nfull avg10=12.50 avg60=12.00\n",
