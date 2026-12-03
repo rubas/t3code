@@ -446,11 +446,13 @@ const make = Effect.fn("makeHostResources")(function* () {
   const samplePressure = Effect.fnUntraced(function* () {
     const linux = platform === "linux";
     const agents = linux ? yield* agentScope.controlGroups : undefined;
-    const memoryPsi = linux ? yield* readFile("/proc/pressure/memory") : "";
-    const cpuPsi = linux ? yield* readFile("/proc/pressure/cpu") : "";
-    const ioPsi = linux ? yield* readFile("/proc/pressure/io") : "";
+    // In a container /proc/pressure can show the whole machine (lxcfs does for io). The cgroup
+    // namespace root is the container's own, and on bare metal equals /proc/pressure (Linux 5.2+).
+    const memoryPsi = linux ? yield* readFile(`${CGROUP_ROOT}/memory.pressure`) : "";
+    const cpuPsi = linux ? yield* readFile(`${CGROUP_ROOT}/cpu.pressure`) : "";
+    const ioPsi = linux ? yield* readFile(`${CGROUP_ROOT}/io.pressure`) : "";
     const agentsPsi =
-      agents === undefined ? "" : yield* readFile(`/sys/fs/cgroup${agents.slice}/memory.pressure`);
+      agents === undefined ? "" : yield* readFile(`${CGROUP_ROOT}${agents.slice}/memory.pressure`);
     const meminfo = agents === undefined ? "" : yield* readFile("/proc/meminfo");
     const memoryAvailable = /^MemAvailable:\s+(\d+)\s+kB$/m.exec(meminfo)?.[1];
     const memoryTotal = /^MemTotal:\s+(\d+)\s+kB$/m.exec(meminfo)?.[1];
@@ -551,7 +553,7 @@ const make = Effect.fn("makeHostResources")(function* () {
       agents === undefined
         ? []
         : yield* Effect.forEach(agents.scopes, (scope) =>
-            readFile(`/sys/fs/cgroup${scope.path}/cpu.stat`).pipe(
+            readFile(`${CGROUP_ROOT}${scope.path}/cpu.stat`).pipe(
               Effect.map(
                 (stat) => [scope.path, cgroupNumber(stat, /^usage_usec (\d+)$/m)] as const,
               ),
@@ -579,7 +581,7 @@ const make = Effect.fn("makeHostResources")(function* () {
       rankBy === null || agents === undefined
         ? []
         : yield* Effect.forEach(agents.scopes, (scope) =>
-            readFile(`/sys/fs/cgroup${scope.path}/memory.current`).pipe(
+            readFile(`${CGROUP_ROOT}${scope.path}/memory.current`).pipe(
               Effect.map((text): HostPressureAgent => {
                 const usage = cpuUsage.get(scope.path);
                 const before = previousCpu?.usage.get(scope.path);

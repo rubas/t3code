@@ -489,12 +489,13 @@ describe("pressure levels", () => {
 });
 
 describe("HostResources pressure on Linux", () => {
+  const calm = "some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n";
   const scope = "/agents/owned/t3code-claude-0123abcd.scope";
   const pressured = (overrides: Record<string, ReadonlyArray<string>>) =>
     linuxHost({
-      "/proc/pressure/memory": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
-      "/proc/pressure/cpu": ["some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n"],
-      "/proc/pressure/io": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+      "/sys/fs/cgroup/memory.pressure": [calm],
+      "/sys/fs/cgroup/cpu.pressure": ["some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n"],
+      "/sys/fs/cgroup/io.pressure": [calm],
       "/sys/fs/cgroup/agents/memory.pressure": ["some avg10=0.00\nfull avg10=0.00\n"],
       [`/sys/fs/cgroup${scope}/memory.current`]: [`${900 * MiB}\n`],
       [`/sys/fs/cgroup${scope}/cpu.stat`]: ["usage_usec 0\n", "usage_usec 15000000\n"],
@@ -549,10 +550,10 @@ describe("HostResources pressure on Linux", () => {
     }).pipe(
       Effect.provide(
         pressured({
-          "/proc/pressure/cpu": [
+          "/sys/fs/cgroup/cpu.pressure": [
             "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
             "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
-            "some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n",
+            calm,
             "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
           ],
         }),
@@ -611,7 +612,7 @@ describe("HostResources pressure on Linux", () => {
     }).pipe(
       Effect.provide(
         pressured({
-          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          "/sys/fs/cgroup/cpu.pressure": [calm],
         }),
       ),
     ),
@@ -628,7 +629,7 @@ describe("HostResources pressure on Linux", () => {
     }).pipe(
       Effect.provide(
         pressured({
-          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          "/sys/fs/cgroup/cpu.pressure": [calm],
         }),
       ),
     ),
@@ -649,7 +650,7 @@ describe("HostResources pressure on Linux", () => {
     }).pipe(
       Effect.provide(
         pressured({
-          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          "/sys/fs/cgroup/cpu.pressure": [calm],
         }),
       ),
     ),
@@ -665,9 +666,26 @@ describe("HostResources pressure on Linux", () => {
     }).pipe(
       Effect.provide(
         pressured({
-          "/proc/pressure/memory": [""],
-          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          "/sys/fs/cgroup/memory.pressure": [""],
+          "/sys/fs/cgroup/cpu.pressure": [calm],
           "/sys/fs/cgroup/agents/memory.pressure": ["some avg10=90.00\nfull avg10=85.00\n"],
+        }),
+      ),
+    ),
+  );
+
+  // An LXC container on a cgroup v2 host: lxcfs serves the host's /proc/pressure/io.
+  it.effect("reports a container's own IO stall, not the host's", () =>
+    Effect.gen(function* () {
+      setup();
+      expect((yield* readPressure).io).toBe("elevated");
+    }).pipe(
+      Effect.provide(
+        pressured({
+          "/proc/pressure/io": ["some avg10=60.05 avg60=49.07\nfull avg10=59.76 avg60=48.59\n"],
+          "/sys/fs/cgroup/io.pressure": [
+            "some avg10=14.00 avg60=13.00\nfull avg10=12.50 avg60=12.00\n",
+          ],
         }),
       ),
     ),
